@@ -6,6 +6,7 @@
 // @author       grabber-bmkg
 // @match        https://dataonline.bmkg.go.id/data-harian
 // @grant        GM_addStyle
+// @grant        GM_download
 // @grant        GM_notification
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -311,16 +312,27 @@
     /**
      * Trigger download via anchor click di context browser.
      * Cara ini menyertakan session cookie secara otomatis,
-     * berbeda dengan GM_download yang tidak membawa cookie.
+     * Dua mode download tersedia:
+     *  1. GM_download  → silent, tanpa dialog Save As, tidak membawa cookie
+     *  2. Anchor click → membawa cookie, tapi mengikuti setting "Ask where to save" browser
      */
-    function triggerBrowserDownload(downloadLink, filename) {
+    function triggerBrowserDownload(downloadLink, filename, silent = false) {
+        if (silent) {
+            // Mode silent: gm_download, tidak ada dialog Save As
+            try {
+                GM_download({ url: downloadLink, name: filename, saveAs: false });
+                return;
+            } catch (e) {
+                // Fallback ke anchor click jika GM_download tidak tersedia
+            }
+        }
+        // Mode normal: anchor click (membawa cookie browser)
         const a = document.createElement('a');
         a.href = downloadLink;
         a.download = filename;
         a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
-        // Beri jeda sebelum remove agar browser sempat menangkap event
         setTimeout(() => { document.body.removeChild(a); }, 2000);
     }
 
@@ -334,9 +346,10 @@
         const res = await ajaxPost('/export-excel-data-harian', body);
         if (res && res.download_link) {
             const filename = buildFilename(stationName, stationId, from, to);
-            // Gunakan anchor click (membawa cookie session browser)
-            triggerBrowserDownload(res.download_link, filename);
-            // Jeda 1.5 detik agar browser tidak memblok multiple download sekaligus
+            const silentMode = document.getElementById('bmkg-silent-dl')?.checked ?? false;
+            log(`   ↓ Link: ${res.download_link}`, 'info');
+            triggerBrowserDownload(res.download_link, filename, silentMode);
+            // Jeda agar browser tidak memblok multiple download sekaligus
             await delay(1500);
             return { success: true, filename, link: res.download_link };
         }
@@ -793,6 +806,17 @@
                     <div class="bmkg-label">Jeda Antar Request (ms)</div>
                     <input type="number" id="bmkg-delay" class="bmkg-input" value="3000" min="1000" step="500">
                     <div class="bmkg-hint">Minimal 1000ms agar tidak diblok server</div>
+                </div>
+
+                <div class="bmkg-section">
+                    <label class="bmkg-param-item" style="gap:8px;cursor:pointer">
+                        <input type="checkbox" id="bmkg-silent-dl" style="accent-color:#0cb4db;width:14px;height:14px">
+                        <span style="font-size:12px;font-weight:600;color:#e4f0ff">Mode Silent Download</span>
+                    </label>
+                    <div class="bmkg-hint" style="margin-top:4px">
+                        ✅ <b>Centang ini</b> → file langsung tersimpan tanpa dialog "Save As" (pakai GM_download).<br>
+                        ⚠️ Jika file tidak terdownload, nonaktifkan — server BMKG mungkin butuh cookie login.
+                    </div>
                 </div>
 
                 <div class="bmkg-actions">
