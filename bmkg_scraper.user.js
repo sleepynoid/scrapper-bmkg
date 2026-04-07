@@ -119,8 +119,10 @@
             periodeStr = `${fromDd}_${BULAN_ID[fromMm-1]}_${fromYyyy}_sd_${toDd}_${BULAN_ID[toMm-1]}_${toYyyy}`;
         }
 
-        // Nama stasiun: hapus karakter ilegal, ganti spasi → underscore
+        // Nama stasiun: hapus awalan ID/dash, hapus karakter ilegal, ganti spasi → underscore
+        // Format asli dari dropdown: "96933 — Stasiun Meteorologi Perak I"
         const cleanStation = (stationName || String(stationId))
+            .replace(/^[\d\s—\-]+/, '')     // hilangkan awalan angka, spasi, dash, mdash
             .replace(/[/\\:*?"<>|]/g, '')   // hapus karakter ilegal di nama file
             .trim()
             .replace(/\s+/g, '_');          // spasi → underscore
