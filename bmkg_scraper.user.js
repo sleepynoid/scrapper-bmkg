@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         BMKG DataOnline - Auto Scrapper
 // @namespace    https://dataonline.bmkg.go.id/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Auto scrapping data cuaca harian dari BMKG DataOnline dengan mode batch dan auto-submit survey
 // @author       grabber-bmkg
 // @match        https://dataonline.bmkg.go.id/data-harian
-// @grant        GM_download
+// @grant        GM_addStyle
 // @grant        GM_notification
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -269,6 +269,22 @@
         return ajaxPost('/proses-data-harian-feedback', body);
     }
 
+    /**
+     * Trigger download via anchor click di context browser.
+     * Cara ini menyertakan session cookie secara otomatis,
+     * berbeda dengan GM_download yang tidak membawa cookie.
+     */
+    function triggerBrowserDownload(downloadLink, filename) {
+        const a = document.createElement('a');
+        a.href = downloadLink;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        // Beri jeda sebelum remove agar browser sempat menangkap event
+        setTimeout(() => { document.body.removeChild(a); }, 2000);
+    }
+
     async function downloadExcel(stationId, parameters, from, to, idfeedback, stationName) {
         const csrf = getCsrfToken();
         let body = `_token=${encodeURIComponent(csrf)}&type=mkg&station_id=${stationId}`;
@@ -278,12 +294,15 @@
 
         const res = await ajaxPost('/export-excel-data-harian', body);
         if (res && res.download_link) {
-            const safeName = (stationName || stationId).replace(/[^a-z0-9]/gi, '_');
+            const safeName = (stationName || stationId).replace(/[^a-z0-9_\-]/gi, '_').replace(/_{2,}/g, '_');
             const filename = `BMKG_${safeName}_${from.replace(/-/g,'')}_${to.replace(/-/g,'')}.xls`;
-            GM_download({ url: res.download_link, name: filename, saveAs: false });
-            return { success: true, filename };
+            // Gunakan anchor click (membawa cookie session browser)
+            triggerBrowserDownload(res.download_link, filename);
+            // Jeda 1.5 detik agar browser tidak memblok multiple download sekaligus
+            await delay(1500);
+            return { success: true, filename, link: res.download_link };
         }
-        throw new Error(res?.message || 'Download link tidak ditemukan');
+        throw new Error(res?.message || 'Download link tidak ditemukan dalam response');
     }
 
     // ─── SCRAPE ONE STATION ───────────────────────────────────────────────────
@@ -398,11 +417,13 @@
         document.getElementById('bmkg-btn-stop').disabled = true;
         log(`🏁 Selesai! Berhasil: ${state.done}, Gagal: ${state.failed}`, state.failed > 0 ? 'warn' : 'success');
 
-        GM_notification({
-            title: 'BMKG Scraper',
-            text: `Selesai! ✅ ${state.done} berhasil, ❌ ${state.failed} gagal`,
-            timeout: 5000,
-        });
+        try {
+            GM_notification({
+                title: 'BMKG Scraper',
+                text: `Selesai! ✅ ${state.done} berhasil, ❌ ${state.failed} gagal`,
+                timeout: 5000,
+            });
+        } catch(_) { /* GM_notification opsional */ }
     }
 
     // ─── LOAD STATION LIST ────────────────────────────────────────────────────
