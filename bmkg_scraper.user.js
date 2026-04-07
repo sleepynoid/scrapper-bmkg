@@ -88,6 +88,45 @@
         return `${dd}-${mm}-${yyyy}`;
     }
 
+    const BULAN_ID = [
+        'Januari','Februari','Maret','April','Mei','Juni',
+        'Juli','Agustus','September','Oktober','November','Desember'
+    ];
+
+    /**
+     * Buat nama file yang human-readable.
+     * Format normal (bulan penuh): "BMKG_Stasiun_Meteorologi_Perak_I_Mei_2024.xls"
+     * Format parsial (sebagian bulan): "BMKG_Stasiun_Meteorologi_Perak_I_15_Mei_2024_sd_31_Mei_2024.xls"
+     */
+    function buildFilename(stationName, stationId, from, to) {
+        // from / to  dalam format  dd-mm-yyyy
+        const [fromDd, fromMm, fromYyyy] = from.split('-').map(Number);
+        const [toDd,   toMm,   toYyyy]   = to.split('-').map(Number);
+
+        const isFirstDay = fromDd === 1;
+        const isLastDay  = toDd === lastDayOfMonth(toYyyy, toMm - 1);
+        const sameMY     = fromMm === toMm && fromYyyy === toYyyy;
+
+        let periodeStr;
+        if (sameMY && isFirstDay && isLastDay) {
+            // Contoh: Mei_2024
+            periodeStr = `${BULAN_ID[fromMm - 1]}_${fromYyyy}`;
+        } else if (sameMY) {
+            // Contoh: 15_Mei_2024_sd_31_Mei_2024
+            periodeStr = `${fromDd}_${BULAN_ID[fromMm-1]}_${fromYyyy}_sd_${toDd}_${BULAN_ID[toMm-1]}_${toYyyy}`;
+        } else {
+            periodeStr = `${fromDd}_${BULAN_ID[fromMm-1]}_${fromYyyy}_sd_${toDd}_${BULAN_ID[toMm-1]}_${toYyyy}`;
+        }
+
+        // Nama stasiun: hapus karakter ilegal, ganti spasi → underscore
+        const cleanStation = (stationName || String(stationId))
+            .replace(/[/\\:*?"<>|]/g, '')   // hapus karakter ilegal di nama file
+            .trim()
+            .replace(/\s+/g, '_');          // spasi → underscore
+
+        return `BMKG_${cleanStation}_${periodeStr}.xls`;
+    }
+
     /** Ambil tanggal terakhir dalam bulan */
     function lastDayOfMonth(year, month) {
         return new Date(year, month + 1, 0).getDate();
@@ -294,8 +333,7 @@
 
         const res = await ajaxPost('/export-excel-data-harian', body);
         if (res && res.download_link) {
-            const safeName = (stationName || stationId).replace(/[^a-z0-9_\-]/gi, '_').replace(/_{2,}/g, '_');
-            const filename = `BMKG_${safeName}_${from.replace(/-/g,'')}_${to.replace(/-/g,'')}.xls`;
+            const filename = buildFilename(stationName, stationId, from, to);
             // Gunakan anchor click (membawa cookie session browser)
             triggerBrowserDownload(res.download_link, filename);
             // Jeda 1.5 detik agar browser tidak memblok multiple download sekaligus
